@@ -1,0 +1,7 @@
+{"indexes":[
+ {"collectionGroup":"chessRooms","queryScope":"COLLECTION","fields":[{"fieldPath":"open","order":"ASCENDING"},{"fieldPath":"tcs","order":"ASCENDING"},{"fieldPath":"ts","order":"ASCENDING"}]},
+ {"collectionGroup":"chessRooms","queryScope":"COLLECTION","fields":[{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"dl","order":"ASCENDING"}]},
+ {"collectionGroup":"chessRooms","queryScope":"COLLECTION","fields":[{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"ts","order":"ASCENDING"}]},
+ {"collectionGroup":"chessRooms","queryScope":"COLLECTION","fields":[{"fieldPath":"players","arrayConfig":"CONTAINS"},{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"ended","order":"DESCENDING"}]},
+ {"collectionGroup":"public","queryScope":"COLLECTION","fields":[{"fieldPath":"searchable","order":"ASCENDING"},{"fieldPath":"seen","order":"ASCENDING"}]}
+],"fieldOverrides":[]}
