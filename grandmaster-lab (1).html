@@ -1,0 +1,196 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grandmaster Lab – PixelNest</title>
+<style>
+:root{--bg:#0f0d1f;--card:#1d1a3a;--ln:#3a3470;--tx:#f1eefc;--mu:#a79fd3;--or:#ff7a3d;--ok:#4cd48a;--lt:#ecdcc0;--dk:#b07d52}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#3b2a8a55,transparent),var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif;padding:12px;max-width:760px;margin:auto}
+h1{font:800 26px Georgia,serif;margin:6px 0 0;letter-spacing:.5px}h1 b{color:var(--or)}.tag{color:var(--mu);margin:0 0 10px;font-style:italic}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}button,select,a.b{background:var(--card);color:var(--tx);border:1px solid var(--ln);border-radius:12px;padding:10px 14px;font:inherit;cursor:pointer;text-decoration:none}
+button.on{background:var(--or);color:#1a1020;border-color:var(--or);font-weight:700}button:active{transform:scale(.97)}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:16px;padding:12px;margin:10px 0;animation:f .35s}@keyframes f{from{opacity:0;transform:translateY(6px)}}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}.stats b{display:block;font-size:22px;color:var(--or)}.stats small{color:var(--mu)}
+.bar{height:8px;background:#0007;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .5s}
+#bd{display:grid;grid-template-columns:repeat(8,1fr);width:100%;max-width:480px;aspect-ratio:1;margin:8px auto;border-radius:10px;overflow:hidden;border:2px solid var(--ln)}
+#bd div{display:flex;align-items:center;justify-content:center;font-size:min(9vw,44px);line-height:1;user-select:none;cursor:pointer}
+.l{background:var(--lt);color:#222}.d{background:var(--dk);color:#222}#bd .sel{outline:3px solid var(--or);outline-offset:-3px}#bd .hint{box-shadow:inset 0 0 0 4px #4cd48a}
+#msg{min-height:44px}.ok{color:var(--ok)}.bad{color:#ff6b7a}small.n{color:var(--mu)}
+</style></head><body>
+<h1>GRANDMASTER <b>LAB</b></h1><p class="tag">Learn Smart. Think Deep. Play Like a Master.</p>
+<div class="row"><a class="b" href="chess.html">← Chess</a><select id="lg" aria-label="Language"></select></div>
+<div class="card"><div class="stats"><div><b id="s1">0</b><small>Done</small></div><div><b id="s2">0%</b><small>Accuracy</small></div><div><b id="s3">0</b><small>Streak</small></div><div><b id="s4">1</b><small>Level</small></div></div><div class="bar" style="margin-top:10px"><i id="pb"></i></div><small class="n" id="sv"></small></div>
+<div class="row" id="lv"></div><div class="row" id="ls"></div>
+<div class="card"><h3 id="tt" style="margin:0"></h3><p id="tx" style="margin:6px 0"></p>
+<div id="bd"></div><div id="msg"></div>
+<div class="row"><button id="hn">💡 Hint</button><button id="sp">🔊 Explain</button><button id="mk">🎤 Voice</button><button id="an">🧠 Stockfish</button><button id="rs">↺ Reset</button><button id="nx">Next ▶</button></div><small class="n" id="vn"></small></div>
+<div class="card" id="qzc" hidden><b id="qq"></b><div class="row" id="qo"></div></div>
+<div class="card"><b>🏅 Achievements</b><div class="row" id="ac"></div><small class="n" id="pt"></small></div>
+<div class="card"><b>🧠 Game analysis (Stockfish)</b><textarea id="gp" rows="2" placeholder="Moves as coordinates, e.g. e2e4 e7e5 g1f3 b8c6" style="width:100%;margin:8px 0;background:#0007;color:var(--tx);border:1px solid var(--ln);border-radius:10px;padding:8px"></textarea><button id="ga">Analyze game</button><div id="gr" style="margin-top:8px"></div></div>
+<script>
+/* ---- rules engine (same logic as PixelNest chess-core) ---- */
+const FL='abcdefgh',N=[[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]],K=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]],D=[[-1,-1],[-1,1],[1,-1],[1,1]],R=[[-1,0],[1,0],[0,-1],[0,1]];
+function att(b,s,by){const r=s>>3,c=s&7,at=(x,y)=>x>=0&&x<8&&y>=0&&y<8?b[x*8+y]:null;
+ for(const dc of[-1,1])if(at(r+(by=='w'?1:-1),c+dc)==by+'P')return 1;
+ for(const[a,d]of N)if(at(r+a,c+d)==by+'N')return 1;
+ for(const[a,d]of K)if(at(r+a,c+d)==by+'K')return 1;
+ for(const[ds,ts]of[[D,'BQ'],[R,'RQ']])for(const[a,d]of ds){let x=r+a,y=c+d,p;while((p=at(x,y))==='')x+=a,y+=d;if(p&&p[0]==by&&ts.includes(p[1]))return 1}
+ return 0}
+function gen(s){const{b,t}=s,o=t=='w'?'b':'w',m=[],up=t=='w'?-1:1;
+ for(let i=0;i<64;i++){const p=b[i];if(!p||p[0]!=t)continue;const r=i>>3,c=i&7,k=p[1],add=(to,x={})=>m.push({f:i,t:to,...x});
+  if(k=='P'){const r1=r+up;if(r1<0||r1>7)continue;
+   const pm=(to,x={})=>{if(r1==0||r1==7)for(const q of'QRBN')add(to,{pr:q,...x});else add(to,x)};
+   if(!b[r1*8+c]){pm(r1*8+c);if(r==(t=='w'?6:1)&&!b[(r+2*up)*8+c])add((r+2*up)*8+c,{dp:1})}
+   for(const dc of[-1,1]){const cc=c+dc;if(cc<0||cc>7)continue;const to=r1*8+cc;if(b[to]&&b[to][0]==o)pm(to);else if(to==s.ep)add(to,{ep:1})}}
+  else if(k=='N'||k=='K'){for(const[a,d]of k=='N'?N:K){const x=r+a,y=c+d;if(x<0||x>7||y<0||y>7)continue;const q=b[x*8+y];if(!q||q[0]==o)add(x*8+y)}
+   if(k=='K'&&i==(t=='w'?60:4)&&!att(b,i,o)){
+    if(s.c[t=='w'?'K':'k']&&!b[i+1]&&!b[i+2]&&b[i+3]==t+'R'&&!att(b,i+1,o))add(i+2,{cs:1});
+    if(s.c[t=='w'?'Q':'q']&&!b[i-1]&&!b[i-2]&&!b[i-3]&&b[i-4]==t+'R'&&!att(b,i-1,o))add(i-2,{cs:-1})}}
+  else for(const[a,d]of k=='B'?D:k=='R'?R:[...D,...R]){let x=r+a,y=c+d;while(x>=0&&x<8&&y>=0&&y<8){const q=b[x*8+y];if(!q)add(x*8+y);else{if(q[0]==o)add(x*8+y);break}x+=a;y+=d}}}
+ return m}
+function make(s,m){const b=s.b.slice(),p=b[m.f],t=s.t,c={...s.c};let cap=b[m.t];
+ b[m.t]=m.pr?t+m.pr:p;b[m.f]='';
+ if(m.ep){const q=m.t+(t=='w'?8:-8);cap=b[q];b[q]=''}
+ if(m.cs){const rf=m.cs>0?m.t+1:m.t-2,rt=m.cs>0?m.t-1:m.t+1;b[rt]=b[rf];b[rf]=''}
+ if(p[1]=='K'){if(t=='w')c.K=c.Q=0;else c.k=c.q=0}
+ for(const[q,k]of[[63,'K'],[56,'Q'],[7,'k'],[0,'q']])if(m.f==q||m.t==q)c[k]=0;
+ return{b,t:t=='w'?'b':'w',c,ep:m.dp?(m.f+m.t)/2:-1,h:0,n:1}}
+const inChk=s=>att(s.b,s.b.indexOf(s.t+'K'),s.t=='w'?'b':'w');
+const legal=s=>gen(s).filter(m=>{const n=make(s,m);return!att(n.b,n.b.indexOf(s.t+'K'),n.t)});
+function fromFEN(f){const p=f.split(' '),b=[];for(const ch of p[0])if(ch!='/'){if(+ch)for(let i=0;i<+ch;i++)b.push('');else b.push((ch<'a'?'w':'b')+ch.toUpperCase())}
+ return{b,t:p[1],c:{K:+p[2].includes('K'),Q:+p[2].includes('Q'),k:+p[2].includes('k'),q:+p[2].includes('q')},ep:p[3]&&p[3]!='-'?(8-p[3][1])*8+FL.indexOf(p[3][0]):-1,h:0,n:1}}
+const sq=n=>FL[n&7]+(8-(n>>3));
+function toFEN(s){const w=[];for(let r=0;r<8;r++){let o='',e=0;for(let c=0;c<8;c++){const p=s.b[r*8+c];if(!p)e++;else{if(e){o+=e;e=0}o+=p[0]=='w'?p[1]:p[1].toLowerCase()}}w.push(o+(e||''))}
+ const c=(s.c.K?'K':'')+(s.c.Q?'Q':'')+(s.c.k?'k':'')+(s.c.q?'q':'');return w.join('/')+' '+s.t+' '+(c||'-')+' '+(s.ep>=0?sq(s.ep):'-')+' 0 1'}
+/* ---- lessons: real positions, answer validated by the engine ---- */
+const LS=[
+{l:1,fen:'7k/R7/8/8/8/8/1R6/4K3 w - - 0 1',sol:'b2b8',en:['Ladder mate','Two rooks can mate by "walking" the king to the edge. The rook on a7 cuts off rank 7. Find the rook move that gives checkmate.','Use the rook on b2.'],hi:['सीढ़ी मात','दो हाथी राजा को किनारे पर मात देते हैं। a7 का हाथी 7वीं पंक्ति रोकता है। वो चाल ढूँढिए जिससे मात हो।','b2 वाले हाथी का इस्तेमाल कीजिए।']},
+{l:1,fen:'6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1',sol:'a1a8',en:['Back-rank mate','The king is trapped behind its own pawns. A rook or queen on the back rank wins at once. Find mate in one.','Go to the 8th rank.'],hi:['पीछे की पंक्ति में मात','राजा अपने ही प्यादों के पीछे फँसा है। पीछे की पंक्ति पर हाथी से तुरंत मात होती है।','आठवीं पंक्ति पर जाइए।']},
+{l:1,fen:'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',sol:'h5f7',en:['Scholar’s mate','The f7 pawn is guarded only by the king, and the bishop on c4 also hits it. Strike f7 with the queen.','Queen takes on f7.'],hi:['स्कॉलर्स मेट','f7 का प्यादा सिर्फ राजा से सुरक्षित है और c4 का ऊँट भी उसे देख रहा है। वज़ीर से f7 पर वार कीजिए।','वज़ीर f7 पर।']},
+{l:1,fen:'8/4P3/8/8/8/8/8/k1K5 w - - 0 1',sol:'e7e8',en:['Pawn promotion','A pawn reaching the last rank becomes a queen (or rook, bishop, knight). Push it to promote.','One step forward.'],hi:['प्यादे का प्रमोशन','आख़िरी पंक्ति पर पहुँचकर प्यादा वज़ीर बन जाता है। उसे आगे बढ़ाइए।','एक कदम आगे।']},
+{l:2,fen:'r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1',sol:'d5c7',en:['Knight fork','A knight attacks two pieces at once. Find the square that checks the king and attacks the rook.','Look at c7.'],hi:['घोड़े का फोर्क','घोड़ा एक साथ दो मोहरों पर वार करता है। वो घर ढूँढिए जहाँ से राजा पर शह और हाथी पर हमला हो।','c7 देखिए।']},
+{l:3,fen:'7k/5Q2/6K1/8/8/8/8/8 w - - 0 1',sol:'f7g7',alt:['f7e8','f7f8','f7h7'],en:['Endgame: queen + king','The king supports the queen. Mate with the queen protected by the king, next to the enemy king.','Queen to g7.'],hi:['एंडगेम: वज़ीर + राजा','राजा वज़ीर की रक्षा करता है। दुश्मन राजा के बगल में वज़ीर से मात कीजिए।','वज़ीर g7 पर।']},
+{l:4,fen:'6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1',sol:'g5f7',en:['Smothered mate','The king is boxed in by its own rook and pawns. Only a knight can check it. Deliver the final blow.','Knight to f7.'],hi:['स्मॉदर्ड मेट','राजा अपने ही हाथी और प्यादों से घिरा है। सिर्फ घोड़ा शह दे सकता है।','घोड़ा f7 पर।']},
+{l:1,fen:'4k3/8/8/3p4/8/4N3/8/4K3 w - - 0 1',sol:'e3d5',en:['Capturing','A piece captures by moving onto an enemy piece. The pawn on d5 is unprotected. Win it with your knight.','Knights jump in an L shape.'],hi:['मोहरा काटना','दुश्मन के मोहरे वाले घर पर जाकर उसे काटा जाता है। d5 का प्यादा असुरक्षित है, घोड़े से उसे जीतिए।','घोड़ा L आकार में चलता है।']},
+{l:1,fen:'r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1',sol:'e1g1',en:['Castling','Castling moves the king two squares toward a rook, and the rook jumps over. Castle kingside (short).','Move the king two squares to the right.'],hi:['कैसलिंग','कैसलिंग में राजा हाथी की ओर दो घर चलता है और हाथी उसके ऊपर से कूदता है। छोटी कैसलिंग कीजिए।','राजा को दाईं ओर दो घर चलाइए।']},
+{l:1,fen:'4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1',sol:'e5d6',en:['En passant','Black just played d7-d5 next to your pawn. You may capture it as if it had moved only one square, right now only.','Your pawn goes diagonally to d6.'],hi:['एन पासां','काले ने अभी d7-d5 चला। आप उसे ऐसे काट सकते हैं जैसे वह सिर्फ एक घर चला हो, लेकिन सिर्फ अभी।','आपका प्यादा तिरछा d6 पर जाएगा।']},
+{l:2,fen:'4k3/8/3n1n2/8/4P3/8/8/6K1 w - - 0 1',sol:'e4e5',en:['Pawn fork','A humble pawn can fork too. One pawn move attacks both knights.','Push the pawn one step.'],hi:['प्यादे का फोर्क','एक प्यादा भी फोर्क कर सकता है। एक चाल से दोनों घोड़ों पर हमला।','प्यादा एक घर आगे।']},
+{l:2,fen:'k7/8/1K6/8/8/8/8/7R w - - 0 1',sol:'h1h8',en:['King + rook mate','Your king guards the squares next to the enemy king; the rook delivers check on the edge.','Rook to the 8th rank.'],hi:['राजा + हाथी से मात','आपका राजा दुश्मन राजा के पास के घर रोकता है, और हाथी किनारे पर शह देता है।','हाथी आठवीं पंक्ति पर।']},
+{l:2,fen:'4k3/8/8/2q5/4N3/8/8/4R1K1 w - - 0 1',sol:'e4c5',en:['Discovered check','Moving the knight uncovers the rook’s check on the king, and the knight itself captures the queen.','The knight takes the queen.'],hi:['डिस्कवर्ड शह','घोड़ा हटते ही हाथी राजा पर शह देता है, और घोड़ा खुद वज़ीर को काटता है।','घोड़ा वज़ीर को काटे।']},
+{l:3,fen:'7k/R7/5N2/8/8/8/8/6K1 w - - 0 1',sol:'a7h7',en:['Arabian mate','Knight and rook cooperate in the corner: the knight guards h7 and g8, the rook mates along the 7th rank.','Rook to h7.'],hi:['अरेबियन मात','घोड़ा h7 और g8 रोकता है, हाथी 7वीं पंक्ति पर मात देता है।','हाथी h7 पर।']}];
+const QZ=[
+{en:['Which piece can jump over others?',['Rook','Knight','Bishop'],1],hi:['कौन सा मोहरा दूसरों के ऊपर से कूद सकता है?',['हाथी','घोड़ा','ऊँट']]},
+{en:['Why is the king trapped here?',['Its own pawns block it','The rook is pinned','It is stalemate'],0],hi:['राजा यहाँ क्यों फँसा है?',['अपने ही प्यादे रोक रहे हैं','हाथी पिन है','स्टेलमेट है']]},
+{en:['Which square does Scholar’s mate attack?',['f7','e5','h7'],0],hi:['स्कॉलर्स मेट किस घर पर वार करता है?',['f7','e5','h7']]},
+{en:['A pawn promotes on…',['the last rank','the centre','any file edge'],0],hi:['प्यादा कहाँ प्रमोट होता है?',['आख़िरी पंक्ति','बीच में','किनारे']]},
+{en:['A fork attacks…',['one piece twice','two or more pieces at once','only the king'],1],hi:['फोर्क क्या करता है?',['एक मोहरे पर दो बार','एक साथ दो या ज़्यादा मोहरों पर हमला','सिर्फ राजा']]},
+{en:['In K+Q mate, what protects the queen?',['A pawn','The king','Nothing'],1],hi:['वज़ीर की रक्षा कौन करता है?',['प्यादा','राजा','कोई नहीं']]},
+{en:['In smothered mate, who gives check?',['Queen','Bishop','Knight'],2],hi:['स्मॉदर्ड मेट में शह कौन देता है?',['वज़ीर','ऊँट','घोड़ा']]},
+{en:['Which piece is captured by a pawn when it takes?',['Straight ahead','Diagonally','Sideways'],1],hi:['प्यादा किस दिशा में काटता है?',['सीधा','तिरछा','बगल']]},
+{en:['Can you castle through check?',['Yes','No','Only queenside'],1],hi:['क्या शह वाले घर से कैसलिंग हो सकती है?',['हाँ','नहीं','सिर्फ बड़ी']]},
+{en:['En passant is possible…',['any time','only right after the two-step pawn move','only with a queen'],1],hi:['एन पासां कब संभव है?',['कभी भी','दो घर वाली चाल के तुरंत बाद','सिर्फ वज़ीर से']]},
+{en:['A pawn can fork pieces on…',['the squares diagonally ahead','the same file','the back rank'],0],hi:['प्यादा किन पर फोर्क करता है?',['तिरछे आगे वाले घर','एक ही फाइल','पीछे की पंक्ति']]},
+{en:['The king’s job in K+R mate is to…',['attack the rook','take away escape squares','promote'],1],hi:['K+R मात में राजा का काम?',['हाथी पर हमला','भागने के घर रोकना','प्रमोट']]},
+{en:['What is uncovered in a discovered check?',['A pawn','A line for the piece behind','The queen'],1],hi:['डिस्कवर्ड शह में क्या खुलता है?',['प्यादा','पीछे वाले मोहरे की रेखा','वज़ीर']]},
+{en:['In Arabian mate the knight guards…',['h7 and g8','a1 and b2','e4 only'],0],hi:['अरेबियन मात में घोड़ा किसे रोकता है?',['h7 और g8','a1 और b2','सिर्फ e4']]}];
+/*UI*/
+const $=q=>document.querySelector(q),G={wK:'♔',wQ:'♕',wR:'♖',wB:'♗',wN:'♘',wP:'♙',bK:'♚',bQ:'♛',bR:'♜',bB:'♝',bN:'♞',bP:'♟'};
+const LG=[['en','English'],['hi','हिन्दी'],['es','Español *'],['fr','Français *'],['de','Deutsch *'],['pt','Português *'],['ar','العربية *'],['ru','Русский *'],['ja','日本語 *'],['zh','中文 *'],['bn','বাংলা *'],['ur','اردو *']];
+let P={done:{},att:0,ok:0,streak:0,last:''},lang='en',lvl=1,i=0,s,sel=null,hint=null,busy=0;
+try{P={...P,...JSON.parse(localStorage.getItem('gml')||'{}')}}catch(e){}
+P.quiz=P.quiz||{};P.secs=P.secs||0;
+const save=()=>{try{localStorage.setItem('gml',JSON.stringify(P))}catch(e){};sync()};
+const TR={};const T=()=>LS[i][lang]||TR[lang+i]||LS[i].en,vl=()=>LS[i][lang]||TR[lang+i]?lang:'en';
+$('#lg').innerHTML=LG.map(([c,n])=>`<option value="${c}">${n}</option>`).join('');
+$('#lg').onchange=e=>{lang=e.target.value;show()};
+const AC=[['🌱','First lesson',()=>Object.keys(P.done).length>=1],['🔥','3-day streak',()=>P.streak>=3],['🎯','10 correct moves',()=>P.ok>=10],['🧩','5 quiz answers right',()=>Object.keys(P.quiz).length>=5],['⏱','30 min practice',()=>P.secs>=1800],['🏆','Level 1 complete',()=>LS.every((x,k)=>x.l!=1||P.done[k])],['👑','All lessons',()=>Object.keys(P.done).length>=LS.length]];
+function stats(){$('#ac').innerHTML=AC.map(a=>`<span title="${a[1]}" style="opacity:${a[2]()?1:.3}">${a[0]} <small>${a[1]}</small></span>`).join('');const live=P.secs+Math.min((Date.now()-t0)/1000,1800);$('#pt').textContent='Practice time: '+Math.round(live/60)+' min · quizzes: '+Object.keys(P.quiz).length+'/'+QZ.length+' · weak spots: '+(LS.map((x,k)=>P.done[k]?'':x.en[0]).filter(Boolean).join(', ')||'none');const d=Object.keys(P.done).length;$('#s1').textContent=d+'/'+LS.length;$('#s2').textContent=P.att?Math.round(100*P.ok/P.att)+'%':'0%';$('#s3').textContent=P.streak;
+ let top=1;for(const l of[1,2,3,4])if(LS.filter(x=>x.l==l).every(x=>P.done[LS.indexOf(x)]))top=Math.min(l+1,4);$('#s4').textContent=top;$('#pb').style.width=100*d/LS.length+'%'}
+function menu(){$('#lv').innerHTML=[1,2,3,4].map(l=>`<button data-l="${l}" class="${l==lvl?'on':''}">Level ${l}</button>`).join('');
+ $('#ls').innerHTML=LS.map((x,k)=>x.l==lvl?`<button data-k="${k}" class="${k==i?'on':''}">${P.done[k]?'✓ ':''}${x.en[0]}</button>`:'').join('');
+ document.querySelectorAll('#lv button').forEach(b=>b.onclick=()=>{lvl=+b.dataset.l;i=LS.findIndex(x=>x.l==lvl);show()});
+ document.querySelectorAll('#ls button').forEach(b=>b.onclick=()=>{i=+b.dataset.k;show()})}
+function draw(){$('#bd').innerHTML=s.b.map((p,k)=>`<div data-k="${k}" class="${((k>>3)+(k&7))%2?'d':'l'}${sel===k?' sel':''}${hint===k?' hint':''}">${G[p]||''}</div>`).join('');
+ document.querySelectorAll('#bd div').forEach(d=>d.onclick=()=>tap(+d.dataset.k))}
+function show(){$('#qzc').hidden=true;s=fromFEN(LS[i].fen);sel=hint=null;busy=0;const t=T();$('#tt').textContent='Level '+LS[i].l+' · '+t[0];$('#tx').textContent=t[1];$('#msg').textContent='';
+ $('#vn').textContent=LG.find(x=>x[0]==lang)[1].includes('*')?'Lesson text for this language is not written yet: showing English with an English voice. Voice commands and the board work in every language.':'';
+ stats();menu();draw()}
+const say=(m,c)=>{$('#msg').innerHTML=`<span class="${c||''}">${m}</span>`};
+function tap(k){if(busy)return;const p=s.b[k];
+ if(sel===null){if(p&&p[0]==s.t){sel=k;draw()}return}
+ const m=legal(s).find(x=>x.f==sel&&x.t==k&&(!x.pr||x.pr=='Q'));
+ if(!m){sel=p&&p[0]==s.t?k:null;draw();return}
+ const u=sq(m.f)+sq(m.t);P.att++;sel=hint=null;
+ if(u==LS[i].sol||(LS[i].alt||[]).includes(u)){P.ok++;s=make(s,m);const f=!legal(s).length&&inChk(s);draw();
+  const first=!P.done[i];P.done[i]=1;const d=new Date().toDateString();if(P.last!=d){P.streak=P.last==new Date(Date.now()-864e5).toDateString()?P.streak+1:1;P.last=d}
+  save();quiz();say('✓ Correct! '+(f?'That is checkmate.':'Best move.')+(first?' Lesson complete.':''),'ok');stats();menu()}
+ else{s=make(s,m);draw();busy=1;save();stats();say(inChk(s)?'Check, but not the best move. Try again.':'Legal, but not the best move. Try again — or press Hint.','bad');setTimeout(()=>{s=fromFEN(LS[i].fen);busy=0;draw()},1300)}}
+$('#hn').onclick=()=>{const f=LS[i].sol;hint=(8-f[1])*8+FL.indexOf(f[0]);draw();say('💡 '+T()[2])};
+$('#rs').onclick=show;$('#nx').onclick=()=>{i=(i+1)%LS.length;lvl=LS[i].l;show()};
+/* ---- voice: browser speech APIs (free, no key). Languages depend on the device. ---- */
+const SS=window.speechSynthesis,SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function speak(t,L){L=L||vl();if(!SS)return say('Speech output is not supported in this browser.','bad');SS.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=L;
+ const v=SS.getVoices().find(x=>x.lang.toLowerCase().startsWith(L));if(v)u.voice=v;else if(L!='en')say('No '+L+' voice installed on this device; using the default voice.');SS.speak(u)}
+$('#sp').onclick=()=>speak(T()[0]+'. '+T()[1]);
+let REC=null;
+$('#mk').onclick=()=>{if(!SR)return say('Voice input is not supported in this browser (try Chrome).','bad');if(REC)REC.abort();if(SS)SS.cancel();const r=REC=new SR();r.lang=({hi:'hi-IN',es:'es-ES',fr:'fr-FR',de:'de-DE',pt:'pt-BR',ar:'ar-SA',ru:'ru-RU',ja:'ja-JP',zh:'zh-CN',bn:'bn-IN',ur:'ur-PK'})[lang]||'en-US';r.onresult=e=>{const w=e.results[0][0].transcript.toLowerCase();say('🎤 “'+w+'”');
+  if(/hint|हिंट|संकेत/.test(w))$('#hn').click();else if(/next|अगला/.test(w))$('#nx').click();else if(/reset|again|दोबारा/.test(w))$('#rs').click();else if(/explain|repeat|समझा|फिर/.test(w))$('#sp').click();else ask(w)};
+ r.onerror=e=>{if(e.error!='aborted')say(({'not-allowed':'Microphone blocked: allow it in the browser’s site settings.','no-speech':'No speech heard. Tap 🎤 and try again.','language-not-supported':'This device cannot recognise that language.'})[e.error]||'Microphone error: '+e.error,'bad')};
+ try{r.start();say('🎤 Listening…')}catch(e){say('Could not start the microphone: '+e.message,'bad')}};
+let t0=Date.now();const addT=()=>{P.secs+=Math.min((Date.now()-t0)/1000,1800);t0=Date.now()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){addT();save()}else t0=Date.now()});addEventListener('pagehide',()=>{addT();try{localStorage.setItem('gml',JSON.stringify(P))}catch(e){}});
+function quiz(){const q=QZ[i];if(!q||P.quiz[i])return;const t=q[lang]||q.en;$('#qzc').hidden=false;$('#qq').textContent='Quiz: '+t[0];
+ $('#qo').innerHTML=t[1].map((o,k)=>`<button data-o="${k}">${o}</button>`).join('');
+ document.querySelectorAll('#qo button').forEach(b=>b.onclick=()=>{if(+b.dataset.o==q.en[2]){P.quiz[i]=1;save();$('#qzc').hidden=true;say('✓ Quiz correct!','ok');stats()}else b.style.opacity=.3})}
+/* ---- Firebase sync: reuses the site's config + login (no second app). Needs rule for gmProgress/{uid}. ---- */
+let FB=null,tm=0;const ld=u=>new Promise((r,j)=>{const e=document.createElement('script');e.src=u;e.onload=r;e.onerror=j;document.head.appendChild(e)});
+function merge(r){P.done={...r.done,...P.done};P.quiz={...r.quiz,...P.quiz};P.att=Math.max(P.att,r.att||0);P.ok=Math.max(P.ok,r.ok||0);P.secs=Math.max(P.secs,r.secs||0);
+ if(r.last&&(!P.last||new Date(r.last)>new Date(P.last))){P.last=r.last;P.streak=r.streak||0}}
+function sync(){if(!FB)return;clearTimeout(tm);tm=setTimeout(()=>FB.set({done:P.done,quiz:P.quiz,att:P.att,ok:P.ok,secs:Math.round(P.secs),streak:P.streak,last:P.last,ts:Date.now()},{merge:true}).then(()=>$('#sv').textContent='☁ Synced to your PixelNest account').catch(e=>$('#sv').textContent='Sync failed ('+(e.code||e.message)+'): publish the gmProgress rule.'),2000)}
+async function fbInit(){$('#sv').textContent='Saved on this device only (open from the PixelNest site and sign in to sync).';
+ try{let c=window.PN_FIREBASE;try{c=c||parent.PN_FIREBASE}catch(e){}if(!c||!c.apiKey)return;
+  if(!window.firebase)for(const m of['app','auth','firestore'])await ld('https://www.gstatic.com/firebasejs/10.12.2/firebase-'+m+'-compat.js');
+  if(!firebase.apps.length)firebase.initializeApp(c);
+  const u=await new Promise(r=>{const o=firebase.auth().onAuthStateChanged(x=>{o();r(x)})});if(!u)return;
+  const d=firebase.firestore().doc('gmProgress/'+u.uid),g=await d.get();if(g.exists)merge(g.data());FB=d;
+  try{localStorage.setItem('gml',JSON.stringify(P))}catch(e){}sync();stats();menu()}catch(e){FB=null}}
+/* ---- Stockfish 10 (asm.js build) from jsDelivr, run in a Web Worker ---- */
+let EN=null,Q=Promise.resolve();
+const SF='https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js';
+function kill(){if(EN)EN.terminate();EN=null}
+// send commands, wait for the line starting with `end`; a failed engine is discarded
+function talk(cmds,end,ms,line){return new Promise((res,rej)=>{const fail=m=>{clearTimeout(to);kill();rej(new Error(m))};
+ const to=setTimeout(()=>fail('Stockfish timeout (slow network or phone)'),ms);
+ EN.onerror=()=>fail('Stockfish failed to load (internet?)');
+ EN.onmessage=e=>{const l=String(e.data);if(line)line(l);if(l.startsWith(end)){clearTimeout(to);res(l)}};
+ cmds.forEach(c=>EN.postMessage(c))})}
+// one search at a time, so replies can never mix
+function sfEval(fen,depth){const run=async()=>{if(!EN){EN=new Worker(URL.createObjectURL(new Blob([`importScripts('${SF}')`],{type:'text/javascript'})));await talk(['uci'],'uciok',60000)}
+ await talk(['ucinewgame','isready'],'readyok',30000);let cp=0,mate=null;
+ const l=await talk(['position fen '+fen,'go depth '+depth],'bestmove',45000,x=>{const m=x.startsWith('info')&&x.match(/score (cp|mate) (-?\d+)/);if(!m)return;
+  mate=m[1]=='mate'?+m[2]:null;cp=mate===null?+m[2]:(mate>0?1:-1)*(10000-Math.abs(mate))});
+ return{cp,mate,best:l.split(' ')[1]}};
+ const p=Q.then(run);Q=p.catch(()=>{});return p}
+$('#an').onclick=async()=>{const t=s.t,f=toFEN(s);if(!legal(s).length)return say('Game over in this position: nothing to analyze.');say('🧠 Stockfish is thinking…');
+ try{const r=await sfEval(f,12),w=t=='w'?1:-1,ev=r.mate!==null?'mate in '+Math.abs(r.mate)+(r.mate*w>0?' for White':' for Black'):(r.cp*w>0?'+':'')+(r.cp*w/100).toFixed(2);
+  if(toFEN(s)==f)say('🧠 Stockfish: best move <b>'+r.best+'</b>, evaluation (White’s view) <b>'+ev+'</b>.')}catch(e){say(e.message,'bad')}};
+/* ---- AI tutor hook: free-form questions go to YOUR backend (key stays server-side). Empty = not connected. ---- */
+window.GM_TUTOR_URL=window.GM_TUTOR_URL||'';
+async function ask(w){if(!window.GM_TUTOR_URL)return say('🎤 “'+w+'” — commands: hint, next, reset, explain. Free-form AI answers need the tutor backend (GM_TUTOR_URL is not set).');
+ try{const j=await post({q:w,fen:toFEN(s),lang,level:LS[i].l,lesson:LS[i].en[0]});say(j.answer);speak(j.answer,lang)}catch(e){say('Tutor backend error: '+e.message,'bad')}}
+const LN=Object.fromEntries(LG.map(([c,n])=>[c,n.replace(' *','')]));
+async function post(b){const u=window.firebase&&firebase.apps.length&&firebase.auth().currentUser,tk=u?await u.getIdToken():'';
+ const r=await fetch(window.GM_TUTOR_URL,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tk},body:JSON.stringify({...b,langName:LN[lang]})});if(!r.ok)throw new Error(r.status==401?'sign in on PixelNest to use the tutor':'HTTP '+r.status);return r.json()}
+async function tr(){const k=lang+i;if(lang=='en'||LS[i][lang]||!window.GM_TUTOR_URL)return;
+ if(!TR[k])try{const j=await post({mode:'translate',lang,text:LS[i].en.slice(0,3)});if(!Array.isArray(j.text)||j.text.length<3)return;TR[k]=j.text}catch(e){return say('Translation backend error: '+e.message,'bad')}
+ if(lang+i==k){$('#tt').textContent='Level '+LS[i].l+' · '+TR[k][0];$('#tx').textContent=TR[k][1];$('#vn').textContent='Translated by the AI tutor backend.'}}
+$('#lg').addEventListener('change',tr);$('#nx').addEventListener('click',tr);$('#ls').addEventListener('click',tr);$('#lv').addEventListener('click',tr);
+/* ---- full-game analysis with Stockfish (UCI), classification by centipawn loss ---- */
+const START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const label=l=>l<=10?'Excellent':l<50?'Good':l<100?'Inaccuracy':l<300?'Mistake':'Blunder';
+async function analyzeGame(txt,depth,out){const mv=txt.trim().split(/[\s,]+/).filter(Boolean).slice(0,60);let st=fromFEN(START);
+ for(let k=0;k<mv.length;k++){const u=mv[k].toLowerCase(),m=legal(st).find(x=>{const b=sq(x.f)+sq(x.t);return u==b+(x.pr?x.pr.toLowerCase():'')||(u==b&&(!x.pr||x.pr=='Q'))});
+  if(!m){out(`Move ${k+1} “${mv[k]}” is not legal here: analysis stopped.`);break}
+  const a=await sfEval(toFEN(st),depth),n=make(st,m),over=!legal(n).length,b=over?{cp:inChk(n)?-10000:0}:await sfEval(toFEN(n),depth),loss=u==a.best?0:Math.max(0,a.cp+b.cp);
+  out(`${st.t=='w'?'White':'Black'} ${Math.floor(k/2)+1}. ${mv[k]} — <b>${label(loss)}</b>${loss>10?` (−${(loss/100).toFixed(1)} pawns, best was ${a.best})`:''}`);st=n}}
+$('#ga').onclick=async()=>{const o=$('#gr');o.innerHTML='';$('#ga').disabled=true;say('🧠 Analyzing, please wait…');
+ try{await analyzeGame($('#gp').value,10,t=>o.insertAdjacentHTML('beforeend','<div>'+t+'</div>'));say('Analysis done.','ok')}catch(e){say('Analysis failed: '+e.message,'bad')}$('#ga').disabled=false};
+show();fbInit();
+</script></body></html>
